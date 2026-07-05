@@ -7,12 +7,15 @@
     "icon": "./assets/icon.png",
     "scheme": "dnevnik",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "platforms": ["ios", "android"],
+    "newArchEnabled": false,
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "splash": {
       "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F5F0E8"
+      "resizeMode": "cover",
+      "backgroundColor": "#2C2A26"
     },
     "ios": {
       "supportsTablet": true,
@@ -21,16 +24,58 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F5F0E8"
+        "backgroundColor": "#3D5240"
       },
-      "package": "com.dnevnik.app"
+      "package": "com.dnevnik.app",
+      "backgroundColor": "#2C2A26",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-router",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#5C7A5E"
+        }
+      ],
+      "expo-sharing",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "TodayTasks",
+              "label": "Задачи на сегодня",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "description": "Задачи на сегодня из Дневника",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "expo-navigation-bar": {
+        "enforceContrast": false
+      },
+      "eas": {
+        "projectId": "bfb3d1c7-be35-431c-9fa2-8ffd9ac053b0"
+      }
     }
   }
 }

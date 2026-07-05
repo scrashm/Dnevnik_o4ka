@@ -1,0 +1,7 @@
+.expo/
+.git/
+**/*.md
+agent-transcripts/
+terminals/
+scripts/
+node_modules/.cache/

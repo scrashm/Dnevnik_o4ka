@@ -1,70 +1,67 @@
 import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StartupSplash } from '@/components/StartupSplash';
-import { getDatabase } from '@/db/database';
-import { spacing } from '@/theme';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 
-export default function RootLayout() {
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootShell() {
+  const { colors, scheme } = useTheme();
+  const [splashDone, setSplashDone] = useState(false);
+
+  const onSplashFinish = useCallback(() => setSplashDone(true), []);
+
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!splashDone) return;
+    void import('@/services/appBootstrap').then((m) => m.runPostSplashBootstrap());
+  }, [splashDone]);
+
   return (
-    <ThemeProvider>
-      <RootContent />
-    </ThemeProvider>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {splashDone ? (
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Screen name="(tabs)" />
+          {__DEV__ ? (
+            <Stack.Screen name="splash-debug" options={{ presentation: 'modal' }} />
+          ) : null}
+        </Stack>
+      ) : (
+        <View style={styles.bootBackdrop} />
+      )}
+      {!splashDone ? <StartupSplash onFinish={onSplashFinish} /> : null}
+    </View>
   );
 }
 
-function RootContent() {
-  const { colors, scheme } = useTheme();
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [splashDone, setSplashDone] = useState(false);
-
-  useEffect(() => {
-    getDatabase()
-      .then(() => setReady(true))
-      .catch((err) => {
-        console.error('Database init failed:', err);
-        setError('Не удалось инициализировать базу данных');
-      });
-  }, []);
-
-  if (error) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
-      </View>
-    );
-  }
-
+export default function RootLayout() {
   return (
-    <>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      {ready ? (
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-        </Stack>
-      ) : (
-        <View style={[styles.center, { backgroundColor: colors.background }]}>
-          {splashDone ? <ActivityIndicator size="large" color={colors.primary} /> : null}
-        </View>
-      )}
-      {!splashDone ? <StartupSplash onFinish={() => setSplashDone(true)} /> : null}
-    </>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <RootShell />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  center: {
+  root: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
   },
-  errorText: {
-    fontSize: 16,
-    textAlign: 'center',
+  bootBackdrop: {
+    flex: 1,
+    backgroundColor: '#2C2A26',
   },
 });

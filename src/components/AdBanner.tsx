@@ -67,6 +67,7 @@ export function AdBanner() {
   const ad = AD_ITEMS[index];
 
   const handlePress = () => {
+    if (!ad.url) return;
     Linking.openURL(ad.url).catch(() => {});
   };
 
@@ -103,12 +104,16 @@ export function AdBanner() {
               <Ionicons name="megaphone-outline" size={12} color={colors.textMuted} />
               <Text style={styles.label}>Реклама</Text>
             </View>
-            <Text style={styles.caption} numberOfLines={2}>
+            <Text style={styles.caption} numberOfLines={5}>
               {ad.caption}
             </Text>
             <View style={styles.linkRow}>
-              <Text style={styles.linkText}>Открыть</Text>
-              <Ionicons name="arrow-forward" size={13} color={colors.primary} />
+              {ad.url ? (
+                <>
+                  <Text style={styles.linkText}>Открыть</Text>
+                  <Ionicons name="arrow-forward" size={13} color={colors.primary} />
+                </>
+              ) : null}
             </View>
           </View>
 

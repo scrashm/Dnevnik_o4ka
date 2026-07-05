@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
   Pressable,
+  SectionList,
   StyleSheet,
   Text,
   View,
@@ -14,17 +15,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, EmptyState } from '@/components/Card';
 import { Input, TextArea } from '@/components/Input';
 import { ModalSheet } from '@/components/ModalSheet';
-import { deleteDiaryEntry, saveDiaryEntry } from '@/db/database';
+import { MonthPicker } from '@/components/MonthPicker';
+import { SwipeableRow } from '@/components/SwipeableRow';
+import { deleteDiaryEntry, getTasksInMonth, saveDiaryEntry } from '@/db/database';
 import { useDiaryEntries } from '@/hooks/useData';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import {
   DIARY_TYPE_LABELS,
   DIARY_TYPE_META,
+  type CalendarTask,
   type DiaryEntry,
   type DiaryEntryType,
 } from '@/types';
 import { radius, spacing, type ThemeColors } from '@/theme';
 import { useTheme } from '@/theme/ThemeContext';
-import { formatDate, toDateString } from '@/utils/dates';
+import { formatDate, formatTaskTime, toDateString } from '@/utils/dates';
 
 const TABS: { key: DiaryEntryType | 'all'; label: string; emoji: string }[] = [
   { key: 'all', label: 'Все', emoji: '✨' },
@@ -36,6 +41,7 @@ const TABS: { key: DiaryEntryType | 'all'; label: string; emoji: string }[] = [
 const MOOD_EMOJIS = ['😔', '😐', '🙂', '😊', '🤩'];
 
 export default function DiaryScreen() {
+  const router = useRouter();
   const { colors, scheme } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState<DiaryEntryType | 'all'>('all');
@@ -47,15 +53,60 @@ export default function DiaryScreen() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [mood, setMood] = useState<number | undefined>(3);
+  const [monthTasks, setMonthTasks] = useState<CalendarTask[]>([]);
+
+  const now = new Date();
+  const [selectedMonth, setSelectedMonth] = useState({
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+  });
+
+  const monthPrefix = `${selectedMonth.year}-${String(selectedMonth.month).padStart(2, '0')}`;
+
+  const monthlyEntries = useMemo(
+    () => entries.filter((e) => e.type === 'monthly' && e.date.startsWith(monthPrefix)),
+    [entries, monthPrefix]
+  );
+
+  const taskGroups = useMemo(() => {
+    const map = new Map<string, CalendarTask[]>();
+    for (const task of monthTasks) {
+      if (task.done) continue;
+      const list = map.get(task.date) ?? [];
+      list.push(task);
+      map.set(task.date, list);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, tasks]) => ({ date, tasks }));
+  }, [monthTasks]);
+
+  const loadMonthTasks = useCallback(async () => {
+    const tasks = await getTasksInMonth(selectedMonth.year, selectedMonth.month);
+    setMonthTasks(tasks);
+  }, [selectedMonth.year, selectedMonth.month]);
+
+  const reloadAll = useCallback(async () => {
+    await refresh();
+    if (activeTab === 'monthly') {
+      await loadMonthTasks();
+    }
+  }, [refresh, activeTab, loadMonthTasks]);
+
+  const { refreshControl } = usePullRefresh(reloadAll);
 
   const headerGradient: [string, string, string] =
     scheme === 'dark' ? ['#1F1B2E', '#2A2440', '#1F1B2E'] : ['#F5F0E8', '#EDE8F5', '#F5F0E8'];
 
   useFocusEffect(
     useCallback(() => {
-      refresh();
-    }, [refresh])
+      reloadAll();
+    }, [reloadAll])
   );
+
+  const handleMonthChange = (year: number, month: number) => {
+    setSelectedMonth({ year, month });
+  };
 
   const openCreate = (type: DiaryEntryType = 'daily') => {
     setEditingEntry(null);
@@ -80,7 +131,7 @@ export default function DiaryScreen() {
 
     const date =
       entryType === 'monthly'
-        ? toDateString().slice(0, 7) + '-01'
+        ? `${monthPrefix}-01`
         : editingEntry?.date ?? toDateString();
 
     await saveDiaryEntry({
@@ -94,6 +145,9 @@ export default function DiaryScreen() {
 
     setModalVisible(false);
     await refresh();
+    if (activeTab === 'monthly') {
+      await loadMonthTasks();
+    }
   };
 
   const handleDelete = (entry: DiaryEntry) => {
@@ -108,6 +162,13 @@ export default function DiaryScreen() {
         },
       },
     ]);
+  };
+
+  const openTaskInCalendar = (task: CalendarTask) => {
+    router.push({
+      pathname: '/calendar',
+      params: { date: task.date, taskId: String(task.id) },
+    });
   };
 
   return (
@@ -139,24 +200,98 @@ export default function DiaryScreen() {
         </View>
       </LinearGradient>
 
-      <FlatList
-        data={entries}
-        keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <EmptyState
-            icon="📝"
-            title="Пока пусто"
-            subtitle="Начните с записи за сегодня или выпишите мысль 💡"
-          />
-        }
-        renderItem={({ item }) => (
-          <Pressable onPress={() => openEdit(item)} onLongPress={() => handleDelete(item)}>
-            <DiaryCard entry={item} />
-          </Pressable>
-        )}
-      />
+      {activeTab === 'monthly' ? (
+        <SectionList
+          sections={[
+            { key: 'plans', title: '📅 Планы на месяц', data: monthlyEntries },
+            { key: 'tasks', title: '📋 Задачи из календаря', data: taskGroups },
+          ]}
+          refreshControl={refreshControl}
+          keyExtractor={(item, index) => {
+            if ('id' in item) return `plan-${item.id}`;
+            return `tasks-${item.date}-${index}`;
+          }}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={
+            <>
+              <MonthPicker
+                year={selectedMonth.year}
+                month={selectedMonth.month}
+                onChange={(year, month) => {
+                  handleMonthChange(year, month);
+                  getTasksInMonth(year, month).then(setMonthTasks);
+                }}
+              />
+              {monthlyEntries.length === 0 && taskGroups.length === 0 ? (
+                <EmptyState
+                  icon="📅"
+                  title="Пока пусто"
+                  subtitle="Добавьте план на месяц или задачи в календаре"
+                />
+              ) : null}
+            </>
+          }
+          renderSectionHeader={({ section }) => (
+            <Text style={styles.monthSectionTitle}>{section.title}</Text>
+          )}
+          renderItem={({ item, section }) => {
+            if (section.key === 'plans') {
+              const entry = item as DiaryEntry;
+              return (
+                <SwipeableRow onDelete={() => handleDelete(entry)}>
+                  <Pressable onPress={() => openEdit(entry)}>
+                    <DiaryCard entry={entry} />
+                  </Pressable>
+                </SwipeableRow>
+              );
+            }
+            const group = item as { date: string; tasks: CalendarTask[] };
+            if (group.tasks.length === 0) return null;
+            return (
+              <CalendarTaskGroup
+                date={group.date}
+                tasks={group.tasks}
+                onTaskPress={openTaskInCalendar}
+              />
+            );
+          }}
+          renderSectionFooter={({ section }) => {
+            if (section.key === 'plans' && section.data.length === 0) {
+              return <Text style={styles.monthEmptyHint}>Нет общих планов на этот месяц</Text>;
+            }
+            if (section.key === 'tasks' && section.data.length === 0) {
+              return (
+                <Text style={styles.monthEmptyHint}>Нет задач в календаре на этот месяц</Text>
+              );
+            }
+            return null;
+          }}
+        />
+      ) : (
+        <FlatList
+          data={entries}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}
+          ListEmptyComponent={
+            <EmptyState
+              icon="📝"
+              title="Пока пусто"
+              subtitle="Начните с записи за сегодня или выпишите мысль 💡"
+            />
+          }
+          renderItem={({ item }) => (
+            <SwipeableRow onDelete={() => handleDelete(item)}>
+              <Pressable onPress={() => openEdit(item)}>
+                <DiaryCard entry={item} />
+              </Pressable>
+            </SwipeableRow>
+          )}
+        />
+      )}
 
       <View style={styles.quickTypes}>
         {(['daily', 'monthly', 'thought'] as DiaryEntryType[]).map((type) => {
@@ -239,6 +374,45 @@ export default function DiaryScreen() {
         ) : null}
       </ModalSheet>
     </SafeAreaView>
+  );
+}
+
+function CalendarTaskGroup({
+  date,
+  tasks,
+  onTaskPress,
+}: {
+  date: string;
+  tasks: CalendarTask[];
+  onTaskPress: (task: CalendarTask) => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  return (
+    <Card style={styles.taskGroupCard}>
+      <Text style={styles.taskGroupDate}>{formatDate(date, 'd MMMM, EEEE')}</Text>
+      {tasks.map((task) => (
+        <Pressable key={task.id} onPress={() => onTaskPress(task)} style={styles.taskGroupRow}>
+          <View style={[styles.taskGroupDot, { backgroundColor: task.color }]} />
+          <Ionicons
+            name={task.done ? 'checkmark-circle' : 'ellipse-outline'}
+            size={18}
+            color={task.done ? colors.success : task.color}
+          />
+          <View style={styles.taskGroupText}>
+            <Text style={[styles.taskGroupTitle, task.done && styles.taskGroupDone]}>
+              {task.title}
+            </Text>
+            <Text style={styles.taskGroupMeta}>
+              {task.time ? `🕐 ${formatTaskTime(task.time)}` : '🌙 Весь день'}
+              {' · нажмите для редактирования'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </Pressable>
+      ))}
+    </Card>
   );
 }
 
@@ -370,6 +544,57 @@ function createStyles(colors: ThemeColors) {
       paddingTop: spacing.sm,
       paddingBottom: 110,
       flexGrow: 1,
+    },
+    monthSectionTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.textSecondary,
+      letterSpacing: 0.5,
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    monthEmptyHint: {
+      fontSize: 14,
+      color: colors.textMuted,
+      fontStyle: 'italic',
+      marginBottom: spacing.md,
+    },
+    taskGroupCard: {
+      marginBottom: spacing.md,
+    },
+    taskGroupDate: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.text,
+      marginBottom: spacing.sm,
+      textTransform: 'capitalize',
+    },
+    taskGroupRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    taskGroupDot: {
+      width: 4,
+      height: 24,
+      borderRadius: 2,
+    },
+    taskGroupText: {
+      flex: 1,
+    },
+    taskGroupTitle: {
+      fontSize: 15,
+      color: colors.text,
+    },
+    taskGroupMeta: {
+      fontSize: 12,
+      color: colors.textMuted,
+      marginTop: 1,
+    },
+    taskGroupDone: {
+      textDecorationLine: 'line-through',
+      color: colors.textMuted,
     },
     diaryCardWrap: {
       marginBottom: spacing.md,

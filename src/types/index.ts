@@ -7,6 +7,17 @@ export interface CalendarTask {
   done: boolean;
   color: string;
   time: string | null;
+  notificationId?: string | null;
+  recurrenceId?: number | null;
+  createdAt: string;
+}
+
+export interface RecurringTask {
+  id: number;
+  title: string;
+  color: string;
+  time: string | null;
+  weekdays: number[];
   createdAt: string;
 }
 
@@ -66,16 +77,18 @@ export const COUNTER_ICONS = [
   'leaf',
   'heart',
   'sunny',
+  'moon',
+  'star',
+  'flame',
+  'bicycle',
+  'cafe',
+  'musical-notes',
+  'paw',
+  'rocket',
+  'trophy',
+  'medkit',
 ] as const;
 
-export const TIME_PRESETS = [
-  '08:00',
-  '10:00',
-  '12:00',
-  '14:00',
-  '16:00',
-  '18:00',
-  '20:00',
-] as const;
+export const WEEKDAY_LABELS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
 
 export const DEFAULT_TASK_COLOR = ITEM_COLORS[0];

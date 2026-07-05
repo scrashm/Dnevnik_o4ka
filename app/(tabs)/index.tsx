@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdBanner } from '@/components/AdBanner';
 import { Card } from '@/components/Card';
 import { useCounters, useDiaryEntries, useTodayTasks } from '@/hooks/useData';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { DIARY_TYPE_META } from '@/types';
 import { spacing, type ThemeColors } from '@/theme';
 import { useTheme } from '@/theme/ThemeContext';
@@ -20,12 +21,16 @@ export default function HomeScreen() {
   const { entries, refresh: refreshDiary } = useDiaryEntries();
   const { tasks, refresh: refreshTasks } = useTodayTasks();
 
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshCounters(), refreshDiary(), refreshTasks()]);
+  }, [refreshCounters, refreshDiary, refreshTasks]);
+
+  const { refreshControl } = usePullRefresh(refreshAll);
+
   useFocusEffect(
     useCallback(() => {
-      refreshCounters();
-      refreshDiary();
-      refreshTasks();
-    }, [refreshCounters, refreshDiary, refreshTasks])
+      refreshAll();
+    }, [refreshAll])
   );
 
   const today = toDateString();
@@ -34,7 +39,11 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+      >
         <LinearGradient
           colors={['#5C8A6B', '#7BA88B', '#8BB8A8']}
           start={{ x: 0, y: 0 }}
@@ -42,10 +51,16 @@ export default function HomeScreen() {
           style={styles.header}
         >
           <View style={styles.greetingRow}>
-            <View style={styles.greetingText}>
+            <Pressable
+              style={styles.greetingText}
+              onLongPress={
+                __DEV__ ? () => router.push('/splash-debug') : undefined
+              }
+              delayLongPress={500}
+            >
               <Text style={styles.greeting}>👋 Добрый день</Text>
               <Text style={styles.date}>{formatDate(today)}</Text>
-            </View>
+            </Pressable>
             <Pressable style={styles.themeToggle} onPress={toggle} hitSlop={8}>
               <Ionicons
                 name={scheme === 'dark' ? 'sunny' : 'moon'}
@@ -95,17 +110,15 @@ export default function HomeScreen() {
           <Card>
             {tasks.length === 0 ? (
               <Text style={styles.emptyText}>Нет задач на сегодня</Text>
+            ) : todayTasks.length === 0 ? (
+              <Text style={styles.emptyText}>Все задачи на сегодня выполнены 🎉</Text>
             ) : (
-              tasks.map((task) => (
+              todayTasks.map((task) => (
                 <View key={task.id} style={styles.taskRow}>
                   <View style={[styles.taskDot, { backgroundColor: task.color }]} />
-                  <Ionicons
-                    name={task.done ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={20}
-                    color={task.done ? colors.success : task.color}
-                  />
+                  <Ionicons name="ellipse-outline" size={20} color={task.color} />
                   <View style={styles.taskTextWrap}>
-                    <Text style={[styles.taskText, task.done && styles.taskDone]}>{task.title}</Text>
+                    <Text style={styles.taskText}>{task.title}</Text>
                     <Text style={styles.taskTime}>
                       {task.time ? `🕐 ${formatTaskTime(task.time)}` : '🌙 Весь день'}
                     </Text>
@@ -113,7 +126,7 @@ export default function HomeScreen() {
                 </View>
               ))
             )}
-            {todayTasks.length > 0 ? (
+            {tasks.length > 0 && todayTasks.length > 0 ? (
               <Text style={styles.taskHint}>
                 Осталось: {todayTasks.length} из {tasks.length}
               </Text>
@@ -148,55 +161,8 @@ export default function HomeScreen() {
             )}
           </Card>
         </View>
-
-        <View style={styles.quickActions}>
-          <QuickAction
-            icon="add-circle-outline"
-            label="Задача"
-            color="#6B8F71"
-            styles={styles}
-            onPress={() => router.push('/calendar')}
-          />
-          <QuickAction
-            icon="timer-outline"
-            label="Счётчик"
-            color="#7B9EB8"
-            styles={styles}
-            onPress={() => router.push('/counters')}
-          />
-          <QuickAction
-            icon="create-outline"
-            label="Запись"
-            color="#9B8BB8"
-            styles={styles}
-            onPress={() => router.push('/diary')}
-          />
-        </View>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function QuickAction({
-  icon,
-  label,
-  color,
-  styles,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  color: string;
-  styles: ReturnType<typeof createStyles>;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable style={styles.quickAction} onPress={onPress}>
-      <View style={[styles.quickActionIcon, { backgroundColor: color + '22' }]}>
-        <Ionicons name={icon} size={22} color={color} />
-      </View>
-      <Text style={styles.quickActionLabel}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -359,30 +325,6 @@ function createStyles(colors: ThemeColors) {
       fontSize: 14,
       color: colors.textSecondary,
       lineHeight: 20,
-    },
-    quickActions: {
-      flexDirection: 'row',
-      justifyContent: 'space-around',
-      marginTop: spacing.md,
-      paddingTop: spacing.lg,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
-    },
-    quickAction: {
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    quickActionIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    quickActionLabel: {
-      fontSize: 13,
-      color: colors.textSecondary,
-      fontWeight: '500',
     },
   });
 }

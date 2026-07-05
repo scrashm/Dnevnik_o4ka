@@ -8,8 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import { Platform, useColorScheme } from 'react-native';
-import * as NavigationBar from 'expo-navigation-bar';
-import { getSetting, setSetting } from '@/db/database';
 import {
   buildCalendarTheme,
   darkColors,
@@ -38,30 +36,44 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    getSetting(THEME_KEY)
-      .then((stored) => {
-        if (active && (stored === 'light' || stored === 'dark')) {
-          setSchemeState(stored);
-        }
-      })
-      .catch(() => {});
+    const timer = setTimeout(() => {
+      void import('@/db/database')
+        .then(({ getSetting }) => getSetting(THEME_KEY))
+        .then((stored) => {
+          if (active && (stored === 'light' || stored === 'dark')) {
+            setSchemeState(stored);
+          }
+        })
+        .catch(() => {});
+    }, 1000);
+
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, []);
 
-  const applyScheme = useCallback((next: ThemeScheme) => {
-    setSchemeState(next);
-    setSetting(THEME_KEY, next).catch(() => {});
+  const persistScheme = useCallback((next: ThemeScheme) => {
+    void import('@/db/database')
+      .then(({ setSetting }) => setSetting(THEME_KEY, next))
+      .catch(() => {});
   }, []);
+
+  const applyScheme = useCallback(
+    (next: ThemeScheme) => {
+      setSchemeState(next);
+      persistScheme(next);
+    },
+    [persistScheme]
+  );
 
   const toggle = useCallback(() => {
     setSchemeState((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      setSetting(THEME_KEY, next).catch(() => {});
+      persistScheme(next);
       return next;
     });
-  }, []);
+  }, [persistScheme]);
 
   const value = useMemo<ThemeContextValue>(() => {
     const colors = scheme === 'dark' ? darkColors : lightColors;
@@ -76,11 +88,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    try {
-      NavigationBar.setStyle(value.scheme === 'dark' ? 'dark' : 'light');
-    } catch {
-      // setStyle unavailable on this platform/version
-    }
+    const timer = setTimeout(() => {
+      void import('expo-navigation-bar')
+        .then((NavigationBar) => {
+          NavigationBar.setStyle(value.scheme === 'dark' ? 'dark' : 'light');
+        })
+        .catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
   }, [value.scheme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

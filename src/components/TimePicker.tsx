@@ -1,19 +1,33 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { TIME_PRESETS } from '@/types';
+import { TimeInput } from '@/components/TimeInput';
 import { radius, spacing, type ThemeColors } from '@/theme';
 import { useTheme } from '@/theme/ThemeContext';
+import { isValidTaskTimeInput } from '@/utils/dates';
 
 interface TimePickerProps {
   hasTime: boolean;
-  time: string | null;
+  timeInput: string;
   onToggleHasTime: (value: boolean) => void;
-  onSelectTime: (time: string | null) => void;
+  onChangeTimeInput: (value: string) => void;
 }
 
-export function TimePicker({ hasTime, time, onToggleHasTime, onSelectTime }: TimePickerProps) {
+export function TimePicker({
+  hasTime,
+  timeInput,
+  onToggleHasTime,
+  onChangeTimeInput,
+}: TimePickerProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const timeError =
+    hasTime && timeInput.trim().length > 0 && !isValidTaskTimeInput(timeInput)
+      ? 'Формат: ЧЧ:ММ (00:00–23:59)'
+      : hasTime && timeInput.trim().length === 0
+        ? 'Укажите время'
+        : null;
+
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>Время</Text>
@@ -21,17 +35,14 @@ export function TimePicker({ hasTime, time, onToggleHasTime, onSelectTime }: Tim
         <Pressable
           onPress={() => {
             onToggleHasTime(false);
-            onSelectTime(null);
+            onChangeTimeInput('');
           }}
           style={[styles.toggleChip, !hasTime && styles.toggleChipActive]}
         >
           <Text style={[styles.toggleText, !hasTime && styles.toggleTextActive]}>Весь день</Text>
         </Pressable>
         <Pressable
-          onPress={() => {
-            onToggleHasTime(true);
-            if (!time) onSelectTime(TIME_PRESETS[2]);
-          }}
+          onPress={() => onToggleHasTime(true)}
           style={[styles.toggleChip, hasTime && styles.toggleChipActive]}
         >
           <Text style={[styles.toggleText, hasTime && styles.toggleTextActive]}>Указать время</Text>
@@ -39,17 +50,10 @@ export function TimePicker({ hasTime, time, onToggleHasTime, onSelectTime }: Tim
       </View>
 
       {hasTime ? (
-        <View style={styles.timeRow}>
-          {TIME_PRESETS.map((preset) => (
-            <Pressable
-              key={preset}
-              onPress={() => onSelectTime(preset)}
-              style={[styles.timeChip, time === preset && styles.timeChipActive]}
-            >
-              <Text style={[styles.timeText, time === preset && styles.timeTextActive]}>{preset}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <>
+          <TimeInput value={timeInput} onChange={onChangeTimeInput} />
+          {timeError ? <Text style={styles.error}>{timeError}</Text> : null}
+        </>
       ) : null}
     </View>
   );
@@ -94,30 +98,11 @@ function createStyles(colors: ThemeColors) {
       color: colors.primary,
       fontWeight: '600',
     },
-    timeRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    timeChip: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.full,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    timeChipActive: {
-      backgroundColor: colors.primaryLight,
-      borderColor: colors.primary,
-    },
-    timeText: {
-      fontSize: 14,
-      color: colors.textSecondary,
-    },
-    timeTextActive: {
-      color: colors.primary,
-      fontWeight: '600',
+    error: {
+      fontSize: 13,
+      color: colors.danger,
+      marginTop: -spacing.sm,
+      marginBottom: spacing.sm,
     },
   });
 }

@@ -25,6 +25,7 @@ import {
   toggleCounterExcludedDay,
 } from '@/db/database';
 import { useCounters } from '@/hooks/useData';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { COUNTER_COLORS, COUNTER_ICONS, type DayCounter } from '@/types';
 import { radius, spacing, type ThemeColors } from '@/theme';
 import { useTheme } from '@/theme/ThemeContext';
@@ -37,6 +38,16 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
   leaf: 'leaf-outline',
   heart: 'heart-outline',
   sunny: 'sunny-outline',
+  moon: 'moon-outline',
+  star: 'star-outline',
+  flame: 'flame-outline',
+  bicycle: 'bicycle-outline',
+  cafe: 'cafe-outline',
+  'musical-notes': 'musical-notes-outline',
+  paw: 'paw-outline',
+  rocket: 'rocket-outline',
+  trophy: 'trophy-outline',
+  medkit: 'medkit-outline',
 };
 
 export default function CountersScreen() {
@@ -57,6 +68,8 @@ export default function CountersScreen() {
       refresh();
     }, [refresh])
   );
+
+  const { refreshControl } = usePullRefresh(refresh);
 
   const resetForm = () => {
     setTitle('');
@@ -142,6 +155,7 @@ export default function CountersScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
         ListEmptyComponent={
           <EmptyState
             icon="🏃"
